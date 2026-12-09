@@ -5,6 +5,8 @@
 #include <variant>
 #include <cstring>
 #include <cwchar>          // WCHAR_MAX: binary wide strings are UTF-16 in the file, converted where wchar_t is 32 bits
+#include <chrono>
+#include <thread>
 
 //-----------------------------------------------------------------------------------------------------
 //-----------------------------------------------------------------------------------------------------
@@ -241,11 +243,25 @@ namespace xtextfile::details
 
     //------------------------------------------------------------------------------
 
+#if defined(_MSC_VER)
+    // _wfopen_s opens exclusively: a file someone holds for a moment (EACCES) is tried again until BusyWaitSec has passed
+    // ponytail: EACCES is also a real "permission denied" (a read-only file, a folder): that one fails BusyWaitSec later than it did
+    static errno_t OpenWaiting( std::FILE*& pFP, const std::wstring_view Path, const wchar_t* pMode, const float BusyWaitSec ) noexcept
+    {
+        const auto          Until = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<float>(BusyWaitSec));
+        const std::wstring  P(Path);
+        errno_t             Err;
+        while ((Err = _wfopen_s(&pFP, P.c_str(), pMode)) == EACCES && std::chrono::steady_clock::now() < Until)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return Err;
+    }
+#endif
+
     xerr file::openForReading( const std::wstring_view FilePath, bool isBinary ) noexcept
     {
         assert(m_pFP == nullptr);
     #if defined(_MSC_VER)
-        auto Err = _wfopen_s( &m_pFP, std::wstring(FilePath).c_str(), isBinary ? L"rb" : L"rt");
+        auto Err = OpenWaiting( m_pFP, FilePath, isBinary ? L"rb" : L"rt", m_BusyWaitSec );
         if (Err != 0)
         {
             xerr::LogMessage<state::FAILURE>(strXstr(std::format(L"Error while using _wfopen_s with {} Gave, Error code reported: {}", FilePath, Err)));
@@ -283,7 +299,7 @@ namespace xtextfile::details
     {
         assert(m_pFP == nullptr);
     #if defined(_MSC_VER)
-        auto Err = _wfopen_s(&m_pFP, std::wstring(FilePath).c_str(), isBinary ? L"wb" : L"wt" );
+        auto Err = OpenWaiting( m_pFP, FilePath, isBinary ? L"wb" : L"wt", m_BusyWaitSec );
         if (Err != 0)
         {
             xerr::LogMessage<state::FAILURE>(strXstr(std::format(L"Error while using _wfopen_s with {} Gave, Error code reported: {}", FilePath, Err)));
@@ -809,8 +825,9 @@ namespace xtextfile
 
     //------------------------------------------------------------------------------------------------
 
-    xerr stream::Open( bool isRead, std::wstring_view View, file_type FileType, flags Flags ) noexcept
+    xerr stream::Open( bool isRead, std::wstring_view View, file_type FileType, flags Flags, float BusyWaitSec ) noexcept
     {
+        m_DefaultFile.m_BusyWaitSec = BusyWaitSec;
         if( isRead )
         {
             if( auto Err = openForReading( View ); Err ) return Err;

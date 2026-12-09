@@ -1,5 +1,7 @@
 #include <format>
 #include <iostream>
+#include <chrono>
+#include <thread>
 
 namespace xtextfile::unit_test
 {
@@ -431,6 +433,28 @@ namespace xtextfile::unit_test
         return {};
     }
 
+#if defined(_MSC_VER)
+    // A file someone holds for a moment (the skin editor reading the Details.txt a compiler was writing failed that compile, 2026-12-10):
+    // the open waits for it (BusyWaitSec), and fails at once when told not to wait. Writes stay exclusive (R250): only the open waits
+    xerr BusyFileWaits(std::wstring_view FileName) noexcept
+    {
+        { xtextfile::stream F; if (auto Err = F.Open(false, FileName, xtextfile::file_type::TEXT); Err) return Err; }
+        std::FILE* pHeld = nullptr;
+        if (_wfopen_s(&pHeld, std::wstring(FileName).c_str(), L"rb") != 0) return xerr::create_f<xtextfile::state, "Could not hold the file">();
+        {
+            xtextfile::stream F;
+            auto Err = F.Open(false, FileName, xtextfile::file_type::TEXT, {}, 0.0f);
+            if (!Err) { std::fclose(pHeld); return xerr::create_f<xtextfile::state, "A held file opened with no wait">(); }
+            Err.clear();
+        }
+        std::thread Release([&] { std::this_thread::sleep_for(std::chrono::milliseconds(300)); std::fclose(pHeld); });
+        xtextfile::stream F;
+        auto Err = F.Open(false, FileName, xtextfile::file_type::TEXT);         // the default wait (2 s) outlasts the hold
+        Release.join();
+        return Err;
+    }
+#endif
+
     void Test(void)
     {
         constexpr static auto FileName = L"./x64/TextFileTest.la";
@@ -455,6 +479,16 @@ namespace xtextfile::unit_test
         {
             assert(false);
         }
+
+#if defined(_MSC_VER)
+        //
+        // A file someone holds for a moment: the open waits for it
+        //
+        if (Error = BusyFileWaits(std::format(L"{}_busy.txt", FileName)))
+        {
+            assert(false);
+        }
+#endif
 
         //
         // Test write and read (Binary Style)

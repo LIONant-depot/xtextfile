@@ -232,6 +232,7 @@ namespace xtextfile
         struct file : xtextfile::file_base
         {
             std::FILE*      m_pFP       = { nullptr };
+            float           m_BusyWaitSec = { 0 };         // how long (seconds) an open waits for a file another stream or process holds (stream::Open sets it)
 
                             file                ( void )                                                                    noexcept = default;
                            ~file                ( void )                                                                    noexcept override;
@@ -314,7 +315,9 @@ namespace xtextfile
 
         constexpr                       stream              ( void )                                                                    noexcept = default;
         void                            close               ( void )                                                                    noexcept;
-                        xerr            Open                ( bool isRead, std::wstring_view View, file_type FileType, flags Flags={} ) noexcept;
+        // BusyWaitSec: a file another stream or process holds right now (Windows opens are exclusive, and a file being written stays so: R250) is
+        // tried again for this long before the open fails - the skin editor reading a Details.txt failed the compile that was writing it
+                        xerr            Open                ( bool isRead, std::wstring_view View, file_type FileType, flags Flags={}, float BusyWaitSec = 2.0f ) noexcept;
 
         // Attaches an already-constructed, caller-owned file_base instead of opening a real disk
         // file - m_pFile points at it for the lifetime of this stream (or until the next Open()/
