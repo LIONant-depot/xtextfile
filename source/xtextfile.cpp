@@ -752,7 +752,7 @@ namespace xtextfile
         m_Memory.clear();
 
         // Growing this guy is really slow so we create a decent count from the start
-        if( m_Memory.capacity() < 1048 ) m_Memory.resize(m_Memory.size() + 1048 );
+        m_Memory.resize( (std::max)( m_Memory.capacity(), std::size_t(1048) ) );
 
         //
         // Read the first record
@@ -807,7 +807,7 @@ namespace xtextfile
         m_Memory.clear();
 
         // Growing this guy is really slow so we create a decent count from the start
-        if( m_Memory.capacity() < 2048 ) m_Memory.resize(m_Memory.size() + 2048 );
+        m_Memory.resize( (std::max)( m_Memory.capacity(), std::size_t(2048) ) );
 
         return {};
     }
@@ -863,7 +863,7 @@ namespace xtextfile
             m_pFile->m_States.m_isEOF = false;
 
             m_Memory.clear();
-            if( m_Memory.capacity() < 1048 ) m_Memory.resize(m_Memory.size() + 1048 );
+            m_Memory.resize( (std::max)( m_Memory.capacity(), std::size_t(1048) ) );
 
             if( Error = ReadRecord(); Error )
                 return Error;
@@ -879,7 +879,7 @@ namespace xtextfile
             }
 
             m_Memory.clear();
-            if( m_Memory.capacity() < 2048 ) m_Memory.resize(m_Memory.size() + 2048 );
+            m_Memory.resize( (std::max)( m_Memory.capacity(), std::size_t(2048) ) );
         }
 
         return {};
@@ -1272,6 +1272,7 @@ namespace xtextfile
                     if constexpr( std::is_same_v<T, std::string*> )
                     {
                         FieldInfo.m_iData = m_iMemOffet;
+                        Room( p->size() + 8 );
 
                         std::string_view a(m_Memory.begin() + FieldInfo.m_iData, m_Memory.end());
 
@@ -1280,6 +1281,7 @@ namespace xtextfile
                     }
                     else if constexpr (std::is_same_v<T, std::wstring*>)
                     {
+                        Room( p->size() * 4 + 8 );
                         FieldInfo.m_iData = align_to(m_iMemOffet, 2);
                         m_iMemOffet = FieldInfo.m_iData;
 
@@ -1323,6 +1325,7 @@ namespace xtextfile
                     }
                     else
                     {
+                        Room( 32 );
                         if constexpr ( std::is_pointer_v<T> == false 
                             || std::is_same_v<T,void*> 
                             || std::is_same_v<T,const char*>
@@ -1395,6 +1398,7 @@ namespace xtextfile
                 using T = std::decay_t<decltype(p)>;
 
                 FieldInfo.m_iData = m_iMemOffet;
+                Room( 64 );
                 std::string_view temp(m_Memory.begin() + m_iMemOffet, m_Memory.end() );
                 m_iMemOffet += 1 + sprintf_s(const_cast<char*>(temp.data()), temp.size(), pFmt, p);
                 FieldInfo.m_Width = m_iMemOffet - FieldInfo.m_iData - 1;
@@ -1441,6 +1445,7 @@ namespace xtextfile
                     else    if constexpr ( std::is_same_v<t, std::string*> )
                             {
                                 Field.m_iData = m_iMemOffet;
+                                Room( p->size() + 8 );
                                 std::string_view temp(m_Memory.begin() + Field.m_iData, m_Memory.end() );
                                 m_iMemOffet += 1 + sprintf_s(const_cast<char*>(temp.data()), temp.size(), "\"%s\"", p->c_str());
                                 Field.m_Width = m_iMemOffet - Field.m_iData - 1;
@@ -1449,6 +1454,7 @@ namespace xtextfile
                             {
                                 Field.m_iData = m_iMemOffet;
                                 std::string temp = details::wstring_to_ascii_escape( *p );
+                                Room( temp.size() + 8 );
 
                                 m_Memory[m_iMemOffet++] = '"';
                                 for (auto E : temp) m_Memory[m_iMemOffet++] = E;
@@ -2558,6 +2564,7 @@ namespace xtextfile
         {
             auto ReadData = [&]( details::field_info& Info, int SystemType ) ->xerr
             {
+                Room( 32 );
                 switch( SystemType )
                 {
                     case 'c': 
@@ -2615,6 +2622,7 @@ namespace xtextfile
                             if( auto Err = m_pFile->getC(c); Err ) 
                                 return Err;
 
+                            Room( 8 );
                             m_Memory[m_iMemOffet++] = c;
                         } while(c); 
                         Info.m_Width = m_iMemOffet - Info.m_iData;
@@ -2630,6 +2638,7 @@ namespace xtextfile
                             if (auto Err = m_pFile->Read( c, 2, 1); Err ) 
                                 return Err;
 
+                            Room( 8 );
                             m_Memory[m_iMemOffet++] = (c >> 0) & 0xff;
                             m_Memory[m_iMemOffet++] = (c >> 8) & 0xff;
 
@@ -2728,6 +2737,7 @@ namespace xtextfile
             //    
             auto ReadComponent = [&]( details::field_info& Info, char SystemType ) noexcept ->xerr
             {
+                Room( 32 );
                 if( c == ' ' )
                 {
                     if (auto Err = m_pFile->ReadWhiteSpace(c); Err)
@@ -2746,6 +2756,7 @@ namespace xtextfile
                         if( auto Err = m_pFile->getC(c); Err ) 
                             return Err;
 
+                        Room( 8 );
                         m_Memory[m_iMemOffet++] = c;
                     } while( c != '"' );
 

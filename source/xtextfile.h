@@ -413,6 +413,9 @@ namespace xtextfile
         int                                                 m_nColumns              {};
         int                                                 m_iLine                 {};     // Which line we are in the current record
         int                                                 m_iMemOffet             {};
+
+                        // Room for this many more bytes in the line's memory. Fields keep offsets into it, so it may move
+                        void            Room                ( std::size_t Bytes )                                                       noexcept { if( m_iMemOffet + Bytes > m_Memory.size() ) m_Memory.resize( (std::max)( m_Memory.size() * 2, m_iMemOffet + Bytes ) ); }
         int                                                 m_iColumn               {};
 
         constexpr static int                                m_nSpacesBetweenFields  { 1 };

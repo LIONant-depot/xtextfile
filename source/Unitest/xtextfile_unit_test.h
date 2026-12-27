@@ -433,6 +433,32 @@ namespace xtextfile::unit_test
         return {};
     }
 
+    // Texts longer than the line's memory starts with, between other fields: written and read as they were. The reader had 1048 bytes for a line and wrote on past them:
+    // a level with a text of 1400 characters in it corrupted the editor's heap as it was opened (2026-12-28)
+    xerr LongTexts(std::wstring_view FileName, xtextfile::file_type Type) noexcept
+    {
+        constexpr static std::size_t Sizes[] = { 10, 1000, 1047, 1048, 1049, 2047, 2048, 5000, 70000, 3 };
+        for (const bool isRead : { false, true })
+        {
+            xtextfile::stream F;
+            if (auto Err = F.Open(isRead, FileName, Type); Err) return Err;
+            bool bSame = true;
+            if (auto Err = F.Record("LongTexts"
+                , [&](std::size_t& C, xerr&) { if (isRead) bSame = C == std::size(Sizes); else C = std::size(Sizes); }
+                , [&](std::size_t i, xerr& Error)
+                {
+                    std::string  Text(Sizes[i], ' '); for (std::size_t c = 0; c < Text.size(); ++c) Text[c] = char('a' + (c * 7 + i) % 26);
+                    std::wstring Wide(Text.begin(), Text.end());
+                    int          A = int(i) * 1000 + 7, B = 77 - int(i);
+                    std::string  T = isRead ? std::string{} : Text; std::wstring W = isRead ? std::wstring{} : Wide; int a = isRead ? 0 : A, b = isRead ? 0 : B;
+                    if ((Error = F.Field("Before", a)) || (Error = F.Field("Text", T)) || (Error = F.Field("Wide", W)) || (Error = F.Field("After", b))) return;
+                    if (T != Text || W != Wide || a != A || b != B) bSame = false;
+                }); Err) return Err;
+            if (!bSame) return xerr::create_f<xtextfile::state, "A long text came back changed">();
+        }
+        return {};
+    }
+
 #if defined(_MSC_VER)
     // A file someone holds for a moment (the skin editor reading the Details.txt a compiler was writing failed that compile, 2026-12-10):
     // the open waits for it (BusyWaitSec), and fails at once when told not to wait. Writes stay exclusive (R250): only the open waits
@@ -476,6 +502,14 @@ namespace xtextfile::unit_test
         // A requested name that is shorter than a column of the file
         //
         if (Error = FieldNameShorterThanColumn(std::format(L"{}_short.txt", FileName)))
+        {
+            assert(false);
+        }
+
+        //
+        // Texts longer than a line's memory starts with
+        //
+        if ((Error = LongTexts(std::format(L"{}_long.txt", FileName), xtextfile::file_type::TEXT)) || (Error = LongTexts(std::format(L"{}_long.bin", FileName), xtextfile::file_type::BINARY)))
         {
             assert(false);
         }
