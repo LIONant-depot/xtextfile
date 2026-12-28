@@ -2761,6 +2761,7 @@ namespace xtextfile
                     } while( c != '"' );
 
                     m_Memory[m_iMemOffet-1] = 0;
+                    c = ' ';        // (past the closing quote, as after a number: the next text in this column took it for its own opening one)
                 }
                 else
                 {

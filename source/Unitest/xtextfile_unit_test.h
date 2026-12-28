@@ -459,6 +459,28 @@ namespace xtextfile::unit_test
         return {};
     }
 
+    // Several texts in one column (Size:sss), empty ones and ones with signs of the format too, with numbers before, between and after them
+    xerr TextsInOneColumn(std::wstring_view FileName, xtextfile::file_type Type) noexcept
+    {
+        const std::string V[4][3] = { { "a", "bb", "c c" }, { "", "x", "longer text here" }, { "q;r", "", "[ { } ]" }, { "", "", "" } };
+        for (const bool isRead : { false, true })
+        {
+            xtextfile::stream F;
+            if (auto Err = F.Open(isRead, FileName, Type); Err) return Err;
+            bool bSame = true;
+            if (auto Err = F.Record("TextsInOneColumn"
+                , [&](std::size_t& C, xerr&) { if (isRead) bSame = C == std::size(V); else C = std::size(V); }
+                , [&](std::size_t i, xerr& Error)
+                {
+                    std::string A = isRead ? "" : V[i][0], B = isRead ? "" : V[i][1], C = isRead ? "" : V[i][2], D = A, E = C; int n = isRead ? 0 : int(i) + 5, m = isRead ? 0 : 9 - int(i), k = n;
+                    if ((Error = F.Field("Before", n)) || (Error = F.Field("Three", A, B, C)) || (Error = F.Field("Mixed", D, k, E)) || (Error = F.Field("After", m))) return;
+                    if (A != V[i][0] || B != V[i][1] || C != V[i][2] || D != V[i][0] || E != V[i][2] || n != int(i) + 5 || k != n || m != 9 - int(i)) bSame = false;
+                }); Err) return Err;
+            if (!bSame) return xerr::create_f<xtextfile::state, "Several texts in one column came back changed">();
+        }
+        return {};
+    }
+
 #if defined(_MSC_VER)
     // A file someone holds for a moment (the skin editor reading the Details.txt a compiler was writing failed that compile, 2026-12-10):
     // the open waits for it (BusyWaitSec), and fails at once when told not to wait. Writes stay exclusive (R250): only the open waits
@@ -510,6 +532,11 @@ namespace xtextfile::unit_test
         // Texts longer than a line's memory starts with
         //
         if ((Error = LongTexts(std::format(L"{}_long.txt", FileName), xtextfile::file_type::TEXT)) || (Error = LongTexts(std::format(L"{}_long.bin", FileName), xtextfile::file_type::BINARY)))
+        {
+            assert(false);
+        }
+
+        if ((Error = TextsInOneColumn(std::format(L"{}_texts.txt", FileName), xtextfile::file_type::TEXT)) || (Error = TextsInOneColumn(std::format(L"{}_texts.bin", FileName), xtextfile::file_type::BINARY)))
         {
             assert(false);
         }
